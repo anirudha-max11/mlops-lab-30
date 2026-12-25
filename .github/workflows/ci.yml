@@ -1,3 +1,4 @@
+cat <<'EOF' > .github/workflows/ci.yml
 name: CI
 
 on:
@@ -9,8 +10,8 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install black==26.10.1 flake8==7.5.0
@@ -22,14 +23,16 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install dependencies
         run: |
+          python -m pip install --upgrade pip
           pip install pytest pytest-cov hypothesis pandas
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f pyproject.toml ]; then pip install -e .; fi
+          if [ -f pyproject.toml ]; then pip install --no-deps -e .; fi
       - name: Run tests with coverage
         run: PYTHONPATH=src pytest --cov=src --cov-fail-under=70
+EOF
