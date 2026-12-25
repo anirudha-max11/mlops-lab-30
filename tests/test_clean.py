@@ -28,6 +28,13 @@ def test_normalise_region_strips_and_titles():
     assert out["region"].tolist() == ["North", "West", "Central"]
 
 
+def test_clean_does_not_mutate_input():
+    df = _sample_df()
+    before = df.copy(deep=True)
+    _ = clean(df)
+    pd.testing.assert_frame_equal(df, before)
+
+
 def test_normalise_region_unknown_values():
     df = pd.DataFrame({"region": ["Atlantis", "", None, "  mars "]})
     out = normalise_region(df)
