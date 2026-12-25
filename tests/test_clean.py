@@ -115,3 +115,7 @@ def test_normalise_region_property(regions):
     out = normalise_region(df)
     assert set(out["region"]).issubset(VALID_REGIONS | {"Unknown"})
     assert len(out) == len(df)
+
+
+def test_tmp_fail():
+    assert False
