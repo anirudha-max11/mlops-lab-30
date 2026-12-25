@@ -1,5 +1,3 @@
-sed -i '1d' .github/workflows/ci.yml
-head -n 5 .github/workflows/ci.yml
 name: CI
 
 on:
@@ -36,4 +34,3 @@ jobs:
           if [ -f pyproject.toml ]; then pip install --no-deps -e .; fi
       - name: Run tests with coverage
         run: PYTHONPATH=src pytest --cov=loanrisk.clean --cov-fail-under=70
-EOF
