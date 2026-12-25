@@ -1,4 +1,5 @@
-cat <<'EOF' > .github/workflows/ci.yml
+sed -i '1d' .github/workflows/ci.yml
+head -n 5 .github/workflows/ci.yml
 name: CI
 
 on:
