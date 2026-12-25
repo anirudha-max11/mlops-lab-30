@@ -1,0 +1,15 @@
+applicant_id,age,gender,income,employment_years,credit_score,loan_amount,loan_term_months,open_loans,region,purpose,default
+93001,51,F,69800,9.5,788,725000,12,0,North,personal,1
+93002,26,M,39700,,770,860000,36,2,East,vehicle,0
+93003,48,M,33000,8.1,782,273000,12,2,East,personal,1
+93004,51,M,80000,10.9,803,63000,24,0,Central,vehicle,0
+93005,45,M,27800,6.7,854,791000,60,1,North,home,0
+93006,28,M,36400,unknown,752,290000,60,3,West,vehicle,0
+93007,23,F,29000,5.1,511,896000,12,0,WEST ,personal,1
+93008,54,M,,14.1,701,519000,48,4,West,medical,0
+93009,48,M,73300,8.8,571,90000,24,0,East,medical,0
+93010,29,M,81300,4.4,497,503000,24,4,  west ,business,0
+93011,63,F,64700,,544,224000,60,1,North,home,0
+93012,23,M,75300,3.1,706,338000,24,1,West,business,0
+93013,57,F,,12.5,529,654000,60,2,East,personal,0
+93014,39,F,54400,7.8,498,159000,48,0,Central,business,0
