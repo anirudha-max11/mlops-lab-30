@@ -87,9 +87,12 @@ def variant(roll):
     dirt = [r2.choice(["income_text", "age_text", "employment_text"])]
     dirt += r2.sample(["negative_income", "age_too_high", "age_too_young", "region_mess",
                        "missing_income", "missing_employment"], 3)
+    r3 = random.Random(f"saffron-abacus-p03-{roll}")
     return {"p01": {"low_from": t1, "medium_from": t1 - rng.choice([60, 70, 80, 90]),
                     "faults": sorted(faults), "unused_module": module},
-            "p02": {"rows": r2.choice(range(14, 21)), "dirt": sorted(dirt)}}
+            "p02": {"rows": r2.choice(range(14, 21)), "dirt": sorted(dirt)},
+            "p03": {"seed": 3000 + roll, "rows": r3.choice(range(15_000_000, 19_000_001, 250_000)),
+                    "shift": r3.choice([0.1, 0.15, 0.2, 0.25, 0.3])}}
 
 
 AGE_WORDS = {30: "thirty", 40: "forty", 50: "fifty", 60: "sixty"}
@@ -194,6 +197,11 @@ def cmd_variant(_args):
     _, keep = incoming_batch(roll)
     p = v["p02"]
     print(f"  P2  incoming batch: {p['rows']} applications; after cleaning, {keep} must remain")
+    p = v["p03"]
+    print(f"  P3  dataset: {p['rows']:,} rows, seed {p['seed']}; version 2 has drift {p['shift']}")
+    print(f"      v1: python -m loanrisk.generate --rows {p['rows']} --seed {p['seed']} --out data/raw/loans_big.csv")
+    print(f"      v2: python -m loanrisk.generate --rows {p['rows']} --seed {p['seed']} --shift {p['shift']}"
+          " --out data/raw/loans_big.csv")
     return 0
 
 
@@ -281,6 +289,13 @@ def cmd_start(args):
             ignore.write_text(text + ("" if text.endswith("\n") or not text else "\n")
                               + ".coverage\ncoverage.xml\n")
             added.append(".gitignore  (coverage files added)")
+    if pxx == "p03":
+        ignore = ROOT / ".gitignore"
+        text = ignore.read_text() if ignore.exists() else ""
+        if "data/**/*.csv" not in text:
+            ignore.write_text(text + ("" if text.endswith("\n") or not text else "\n")
+                              + "# data lives in DVC, never in Git\ndata/**/*.csv\n")
+            added.append(".gitignore  (CSV files in data/ kept out of Git)")
     print(f"{BOLD}{pxx.upper()} files added to your repository:{END}")
     for a in added:
         print(f"  + {a}")
@@ -594,9 +609,119 @@ def check_p02():
     return results
 
 
+DATA = "data/raw/loans_big.csv"
+
+
+def pointer_md5(text):
+    m = re.search(r"md5:\s*([0-9a-f]{32})", text or "")
+    return m.group(1) if m else None
+
+
+def dataset_is_yours(roll):
+    """The first rows of data/raw/loans_big.csv must be the ones this roll's generate command writes."""
+    v = variant(roll)["p03"]
+    path = ROOT / DATA
+    try:
+        with path.open() as fh:
+            head = [next(fh) for _ in range(2001)]
+    except (OSError, StopIteration):
+        return None
+    sys.path.insert(0, str(ROOT / "src"))
+    try:
+        from loanrisk.generate import make_loans
+    except Exception:
+        return None
+    for shift in (0.0, v["shift"]):
+        part = make_loans(min(1_000_000, v["rows"]), seed=v["seed"], shift=shift)
+        if part.head(2000).to_csv(index=False).splitlines(True) == head:
+            return "v1" if shift == 0.0 else "v2"
+    return False
+
+
+def check_p03():
+    roll = need_roll()
+    v = variant(roll)["p03"]
+    results = []
+    ok, out = run(["dvc", "--version"])
+    results.append(show(ok, "DVC installed", out.splitlines()[-1] if ok else 'pip install "dvc[s3]==3.67.1"'))
+    config = (ROOT / ".dvc" / "config").read_text() if (ROOT / ".dvc" / "config").exists() else ""
+    remote = re.search(r"remote\s*=\s*(\S+)", config)
+    results.append(show(remote and "url = s3://" in config, "DVC has a default S3 remote",
+                        remote.group(1) if remote else "run dvc init and dvc remote add -d"))
+    results.append(show(re.search(r"endpointurl\s*=\s*https://dagshub\.com/[^/\s]+/[^/\s]+\.s3", config),
+                        "The remote points at your DagsHub repository"))
+    _, tracked = run(["git", "ls-files", ".dvc/config.local"])
+    secret = re.search(r"access_key_id|secret_access_key", config) or tracked
+    results.append(show(not secret, "No token in Git (keys only in .dvc/config.local)",
+                        "remove the keys from .dvc/config" if secret else ""))
+    ptr = ROOT / (DATA + ".dvc")
+    _, in_git = run(["git", "log", "--all", "--format=%h", "--", DATA])
+    results.append(show(ptr.exists() and not in_git, "loans_big.csv is tracked by DVC, never by Git",
+                        "" if ptr.exists() and not in_git else ("the CSV was committed to Git" if in_git
+                                                                else "run dvc add " + DATA)))
+    size = (ROOT / DATA).stat().st_size if (ROOT / DATA).exists() else 0
+    mine = dataset_is_yours(roll)
+    results.append(show(mine and size > 0.8e9, f"The dataset is yours ({v['rows']:,} rows, seed {v['seed']})",
+                        f"{mine}, {size / 1e9:.2f} GB" if mine else
+                        ("data/raw/loans_big.csv not found" if mine is None else "use the commands from lab variant")))
+    ok, out = run(["dvc", "status"], timeout=600)
+    results.append(show(ok and "up to date" in out, "Your file matches its pointer (dvc status)",
+                        "" if ok and "up to date" in out else (out.splitlines() or [""])[0][:60]))
+    ok, out = run(["dvc", "status", "--cloud", "--all-commits"], timeout=600)
+    synced = ok and "in sync" in out
+    results.append(show(synced, "Every version is in your DagsHub storage (dvc push)",
+                        "" if synced else ("run dvc push" if ok else (out.splitlines() or [""])[-1][:60])))
+    ok, log = run(["git", "log", "--format=%H", "--", DATA + ".dvc"])
+    versions = {pointer_md5(run(["git", "show", f"{h}:{DATA}.dvc"])[1]) for h in log.split()} - {None}
+    results.append(show(len(versions) >= 2, "Two data versions committed", f"{len(versions)} found"))
+    flows = [f for f in (ROOT / ".github" / "workflows").glob("*.y*ml") if "dvc pull" in f.read_text()]
+    text = "\n".join(f.read_text() for f in flows)
+    results.append(show(flows and "secrets.DAGSHUB_TOKEN" in text and "md5sum -c" in text,
+                        "A workflow pulls the data with the token secret and checks the md5",
+                        ", ".join(f.name for f in flows) or "none yet"))
+    _, dirty = run(["git", "status", "--porcelain", "--", ".dvc", "data", ".github", ".dvcignore"])
+    run(["git", "fetch", "-q", "origin"], timeout=60)
+    _, ahead = run(["git", "rev-list", "--count", "origin/main..HEAD"])
+    pushed = not dirty and ahead.strip() == "0"
+    results.append(show(pushed, "Pointer, DVC config and workflow are committed and pushed",
+                        "" if pushed else ("commit your changes" if dirty else "git push")))
+    owner, name = github_repo()
+    head_ptr = pointer_md5(ptr.read_text()) if ptr.exists() else None
+    green = red = False
+    detail = ""
+    try:
+        runs = github_api(f"/repos/{owner}/{name}/actions/runs?per_page=100")["workflow_runs"]
+        data_runs = [r for r in runs if any(r.get("path", "").endswith(f.name) for f in flows)]
+        for r in data_runs:
+            if r["conclusion"] == "success":
+                _, old = run(["git", "show", f"{r['head_sha']}:{DATA}.dvc"])
+                if pointer_md5(old) == head_ptr:
+                    green = True
+                    break
+        red = any(r["conclusion"] == "failure" for r in data_runs)
+        for r in data_runs:  # "Re-run jobs" replaces the result; the first attempt keeps the red one
+            if red:
+                break
+            for n in range(1, r.get("run_attempt", 1)):
+                first = github_api(f"/repos/{owner}/{name}/actions/runs/{r['id']}/attempts/{n}")
+                if first.get("conclusion") == "failure":
+                    red = True
+                    break
+        if not data_runs:
+            detail = "push the workflow, then wait for the run"
+        elif not green and any(r["status"] != "completed" for r in data_runs):
+            detail = "run still in progress, check again in a minute"
+    except OSError as exc:
+        detail = f"GitHub not reachable: {exc}"
+    results.append(show(green, "GitHub Actions pulled your current version and the md5 matched", detail))
+    results.append(show(red, "You saw the data job fail before the token was added"))
+    return results
+
+
 CHECKS = {"p00": ("workspace ready and roll number pushed", check_p00),
           "p01": ("CI with Black and Flake8 on every push", check_p01),
-          "p02": ("tests for the cleaning code, run in CI with coverage", check_p02)}
+          "p02": ("tests for the cleaning code, run in CI with coverage", check_p02),
+          "p03": ("a 1 GB dataset versioned with DVC on DagsHub, pulled in CI", check_p03)}
 
 
 def cmd_check(args):
