@@ -33,6 +33,5 @@ jobs:
           pip install pytest pytest-cov hypothesis pandas
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           if [ -f pyproject.toml ]; then pip install --no-deps -e .; fi
-      - name: Run tests with coverage
-        run: PYTHONPATH=src pytest --cov=src --cov-fail-under=70
-EOF
+     - name: Run tests with coverage
+        run: PYTHONPATH=src pytest --cov=loanrisk.clean --cov-fail-under=70
