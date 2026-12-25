@@ -18,23 +18,21 @@ def normalise_region(df: pd.DataFrame) -> pd.DataFrame:
 
 def drop_invalid_rows(df: pd.DataFrame) -> pd.DataFrame:
     """Remove rows whose age or income cannot be real."""
-    ok = df["age"].between(18, 100) & ~(df["income"] < 0)
-    return df.loc[ok].reset_index(drop=True)
+    out = df.copy()
+    out["age"] = pd.to_numeric(out["age"], errors="coerce")
+    out["income"] = pd.to_numeric(out["income"], errors="coerce")
+    ok = out["age"].between(18, 100) & ~(out["income"] < 0)
+    return out.loc[ok].reset_index(drop=True)
 
 
 def fill_missing(df: pd.DataFrame) -> pd.DataFrame:
     """Median-impute income and employment_years."""
     out = df.copy()
     for col in ("income", "employment_years"):
+        out[col] = pd.to_numeric(out[col], errors="coerce")
         out[col] = out[col].fillna(out[col].median())
     return out
-NUMBER_COLUMNS = ("age", "income", "employment_years")
-def to_numbers(df: pd.DataFrame) -> pd.DataFrame:
- """Text in a number column ("forty", "52,300", "unknown") becomes missing."""
- out = df.copy()
- for col in NUMBER_COLUMNS:
-  out[col] = pd.to_numeric(out[col], errors="coerce")
- return out
+
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
     """Full cleaning step used by training, the Airflow DAG and CI."""
