@@ -8,6 +8,7 @@ from loanrisk.clean import (
     drop_invalid_rows,
     fill_missing,
     normalise_region,
+    to_numbers,
 )
 
 
@@ -117,7 +118,32 @@ def test_normalise_region_property(regions):
     assert len(out) == len(df)
 
 
-def test_drop_invalid_rows_removes_bad_age_and_income(raw):
+def test_drop_invalid_rows_removes_bad_age_and_income():
+    raw = pd.DataFrame(
+        {
+            "age": [17, 25, 101, 40, 60],
+            "income": [10000, 20000, 30000, -1, 40000],
+        }
+    )
     out = drop_invalid_rows(raw)
-    assert len(out) == 2
-    assert out["age"].between(18, 100).all()
+    assert out["age"].tolist() == [25, 60]
+    assert out["income"].tolist() == [20000, 40000]
+
+
+def test_to_numbers_coerces_invalid_values_without_mutating_input():
+    df = pd.DataFrame(
+        {
+            "age": ["forty", "52"],
+            "income": ["52,300", "60000"],
+            "employment_years": ["unknown", "5"],
+        }
+    )
+
+    out = to_numbers(df)
+
+    assert out.isna().sum().to_dict() == {
+        "age": 1,
+        "income": 1,
+        "employment_years": 1,
+    }
+    assert df.iloc[0].tolist() == ["forty", "52,300", "unknown"]
