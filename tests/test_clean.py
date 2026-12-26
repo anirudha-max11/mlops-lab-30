@@ -115,3 +115,9 @@ def test_normalise_region_property(regions):
     out = normalise_region(df)
     assert set(out["region"]).issubset(VALID_REGIONS | {"Unknown"})
     assert len(out) == len(df)
+
+
+def test_drop_invalid_rows_removes_bad_age_and_income(raw):
+    out = drop_invalid_rows(raw)
+    assert len(out) == 2
+    assert out["age"].between(18, 100).all()
